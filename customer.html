@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>整理券発行</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif; background: #f5f5f0; min-height: 100vh; padding: 1rem; color: #1a1a1a; }
+  .wrap { max-width: 420px; margin: 0 auto; }
+  .header { text-align: center; padding: 1.5rem 0 1rem; }
+  .header h1 { font-size: 20px; font-weight: 600; }
+  .header p { font-size: 13px; color: #666; margin-top: 4px; }
+  .card { background: #fff; border-radius: 16px; padding: 1.25rem; margin-bottom: 1rem; border: 1px solid #e8e8e4; }
+  .section-title { font-size: 13px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+  .upload-area { border: 2px dashed #d0cfc8; border-radius: 12px; padding: 2rem 1rem; text-align: center; cursor: pointer; background: #faf9f6; transition: border-color 0.15s, background 0.15s; }
+  .upload-area:hover, .upload-area.drag { border-color: #534AB7; background: #f0effe; }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-text { font-size: 15px; font-weight: 500; color: #333; }
+  .upload-sub  { font-size: 12px; color: #999; margin-top: 4px; }
+  #fileInput { display: none; }
+  .preview-img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; margin-bottom: 1rem; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; color: #555; margin-bottom: 5px; }
+  .field input { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; outline: none; }
+  .field input:focus { border-color: #534AB7; }
+  .check-list { margin-top: 4px; }
+  .check-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #555; padding: 5px 0; border-bottom: 1px solid #f0f0ec; }
+  .check-item:last-child { border-bottom: none; }
+  .check-dot { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
+  .dot-ok  { background: #eaf3de; color: #3b6d11; }
+  .dot-ng  { background: #f0f0ec; color: #aaa; }
+  .dot-err { background: #fcebeb; color: #a32d2d; }
+  .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: #534AB7; color: #fff; }
+  .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-primary:not(:disabled):hover { background: #3C3489; }
+  .btn-ghost { background: #f0f0ec; color: #333; margin-top: 8px; }
+
+  /* チケット画面 */
+  .ticket-wrap { text-align: center; padding: 1rem 0; }
+  .ticket-label { font-size: 13px; color: #888; }
+  .ticket-num { font-size: 80px; font-weight: 700; color: #534AB7; line-height: 1.1; letter-spacing: -2px; }
+  .ticket-status { display: inline-block; padding: 5px 16px; border-radius: 99px; font-size: 13px; font-weight: 500; margin-top: 8px; }
+  .s-waiting  { background: #faeeda; color: #854f0b; }
+  .s-calling  { background: #eaf3de; color: #3b6d11; animation: blink 1.2s ease-in-out infinite; }
+  .s-entered  { background: #e6f1fb; color: #185fa5; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.55} }
+  .ticket-info { margin-top: 1.25rem; text-align: left; }
+  .info-row { display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid #f0f0ec; }
+  .info-row:last-child { border-bottom: none; }
+  .info-key { color: #888; }
+  .info-val { font-weight: 500; }
+  .calling-alert { background: #eaf3de; border: 1px solid #97c459; border-radius: 12px; padding: 1rem; text-align: center; margin-bottom: 1rem; }
+  .calling-alert strong { font-size: 16px; color: #3b6d11; }
+  .calling-alert p { font-size: 13px; color: #3b6d11; margin-top: 2px; }
+
+  .error-box { background: #fcebeb; border: 1px solid #f09595; border-radius: 10px; padding: 12px; text-align: center; font-size: 14px; color: #a32d2d; margin-bottom: 1rem; }
+  .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid #fff3; border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1 id="eventTitle">🎫 整理券発行</h1>
+    <p id="eventSub">レシートを送信して整理番号を受け取れます</p>
+  </div>
+
+  <!-- エラー表示 -->
+  <div class="error-box hidden" id="errorBox"></div>
+
+  <!-- STEP 1: アップロード -->
+  <div id="stepUpload">
+    <div class="card">
+      <p class="section-title">レシートをアップロード</p>
+      <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+        <div class="upload-icon">📷</div>
+        <p class="upload-text">写真を選択またはドロップ</p>
+        <p class="upload-sub">当日・期間内のレシートをご用意ください</p>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" onchange="handleFile(event)">
+    </div>
+
+    <div class="card hidden" id="formCard">
+      <img id="previewImg" class="preview-img" src="" alt="レシートプレビュー">
+      <p class="section-title">内容を入力してください</p>
+      <div class="field">
+        <label>店舗名</label>
+        <input type="text" id="storeName" placeholder="例：〇〇ショッピングモール">
+      </div>
+      <div class="field">
+        <label>購入金額（税込）</label>
+        <input type="number" id="amount" placeholder="例：3200" inputmode="numeric">
+      </div>
+      <div class="check-list" id="checkList">
+        <div class="check-item"><span class="check-dot dot-ok">✓</span>写真を受け取りました</div>
+        <div class="check-item" id="chkAmount"><span class="check-dot dot-ng" id="chkAmtDot">–</span><span id="chkAmtText">金額を入力してください</span></div>
+        <div class="check-item" id="chkStore"><span class="check-dot dot-ng" id="chkStoreDot">–</span><span id="chkStoreText">店舗名を入力してください</span></div>
+      </div>
+      <button class="btn btn-primary" id="issueBtn" disabled onclick="issueTicket()">整理券を発行する</button>
+    </div>
+  </div>
+
+  <!-- STEP 2: チケット表示 -->
+  <div id="stepTicket" class="hidden">
+    <div class="calling-alert hidden" id="callingAlert">
+      <strong>📢 お呼び出し中です！</strong>
+      <p>スタッフのところへお越しください</p>
+    </div>
+
+    <div class="card">
+      <div class="ticket-wrap">
+        <p class="ticket-label">あなたの整理番号</p>
+        <div class="ticket-num" id="ticketNum">—</div>
+        <span class="ticket-status s-waiting" id="ticketBadge">待機中</span>
+      </div>
+      <div class="ticket-info">
+        <div class="info-row"><span class="info-key">イベント</span><span class="info-val" id="tEvent">—</span></div>
+        <div class="info-row"><span class="info-key">発行時刻</span><span class="info-val" id="tTime">—</span></div>
+        <div class="info-row"><span class="info-key">店舗名</span><span class="info-val" id="tStore">—</span></div>
+        <div class="info-row"><span class="info-key">購入金額</span><span class="info-val" id="tAmount">—</span></div>
+        <div class="info-row"><span class="info-key">現在の呼び出し番号</span><span class="info-val" id="tCurrent">—</span></div>
+        <div class="info-row"><span class="info-key">あなたの前の人数</span><span class="info-val" id="tAhead">—</span></div>
+      </div>
+    </div>
+    <p style="text-align:center;font-size:12px;color:#aaa;margin-bottom:8px;">このページを開いたままお待ちください（30秒ごとに自動更新）</p>
+    <button class="btn btn-ghost" onclick="resetPage()">最初に戻る</button>
+  </div>
+</div>
+
+<script>
+// ★ ここにデプロイしたWebアプリのURLを貼り付けてください
+const API_URL = 'YOUR_GOOGLE_APPS_SCRIPT_URL';
+
+let myTicket = null;
+let minAmount = 1000;
+let eventName = 'イベント';
+let pollTimer = null;
+
+// 初期設定読み込み
+async function init() {
+  try {
+    const res = await fetch(`${API_URL}?action=getConfig`);
+    const d   = await res.json();
+    if (d.ok) {
+      minAmount  = d.minAmount;
+      eventName  = d.eventName;
+      document.getElementById('eventTitle').textContent = '🎫 ' + d.eventName;
+      if (!d.isOpen) showError('現在、整理券の受付を停止しています。');
+    }
+  } catch(e) { /* オフラインでもUIは動く */ }
+}
+
+function handleFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('previewImg').src = URL.createObjectURL(file);
+  document.getElementById('formCard').classList.remove('hidden');
+  checkForm();
+}
+
+document.getElementById('amount').addEventListener('input', checkForm);
+document.getElementById('storeName').addEventListener('input', checkForm);
+
+function checkForm() {
+  const amt   = Number(document.getElementById('amount').value);
+  const store = document.getElementById('storeName').value.trim();
+  const ok1   = amt >= minAmount;
+  const ok2   = store.length > 0;
+  setCheck('chkAmtDot',   'chkAmtText',   ok1, ok1 ? `¥${amt.toLocaleString()}（条件クリア）` : `¥${minAmount.toLocaleString()}以上が必要です`);
+  setCheck('chkStoreDot', 'chkStoreText', ok2, ok2 ? store : '店舗名を入力してください');
+  document.getElementById('issueBtn').disabled = !(ok1 && ok2);
+}
+
+function setCheck(dotId, txtId, ok, text) {
+  const dot = document.getElementById(dotId);
+  dot.className = 'check-dot ' + (ok ? 'dot-ok' : 'dot-ng');
+  dot.textContent = ok ? '✓' : '–';
+  document.getElementById(txtId).textContent = text;
+}
+
+async function issueTicket() {
+  const btn = document.getElementById('issueBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>発行中...';
+  hideError();
+
+  const amount    = Number(document.getElementById('amount').value);
+  const storeName = document.getElementById('storeName').value.trim();
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'issueTicket', amount, storeName })
+    });
+    const d = await res.json();
+    if (!d.ok) { showError(d.error); btn.disabled = false; btn.textContent = '整理券を発行する'; return; }
+
+    myTicket = { num: d.ticketNum, time: new Date(), store: storeName, amount, event: eventName };
+    showTicket();
+    startPolling();
+  } catch(e) {
+    showError('通信エラーが発生しました。再度お試しください。');
+    btn.disabled = false;
+    btn.textContent = '整理券を発行する';
+  }
+}
+
+function showTicket() {
+  document.getElementById('stepUpload').classList.add('hidden');
+  document.getElementById('stepTicket').classList.remove('hidden');
+  const t = myTicket;
+  document.getElementById('ticketNum').textContent = String(t.num).padStart(3,'0');
+  document.getElementById('tEvent').textContent    = t.event;
+  document.getElementById('tTime').textContent     = t.time.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+  document.getElementById('tStore').textContent    = t.store;
+  document.getElementById('tAmount').textContent   = '¥' + t.amount.toLocaleString();
+}
+
+async function pollStatus() {
+  try {
+    const res = await fetch(`${API_URL}?action=getStatus`);
+    const d   = await res.json();
+    if (!d.ok || !myTicket) return;
+
+    const isCalling = d.calling === myTicket.num;
+    const badge     = document.getElementById('ticketBadge');
+    const alert     = document.getElementById('callingAlert');
+
+    badge.className = 'ticket-status ' + (isCalling ? 's-calling' : 's-waiting');
+    badge.textContent = isCalling ? '呼び出し中！' : '待機中';
+    alert.classList.toggle('hidden', !isCalling);
+
+    document.getElementById('tCurrent').textContent = d.calling ? String(d.calling).padStart(3,'0') : '—';
+    const ahead = Math.max(0, myTicket.num - (d.calling || 0) - 1);
+    document.getElementById('tAhead').textContent = ahead > 0 ? ahead + ' 人' : (isCalling ? '次の方です！' : '0 人');
+  } catch(e) {}
+}
+
+function startPolling() {
+  pollStatus();
+  pollTimer = setInterval(pollStatus, 30000);
+}
+
+function resetPage() {
+  if (pollTimer) clearInterval(pollTimer);
+  myTicket = null;
+  document.getElementById('stepUpload').classList.remove('hidden');
+  document.getElementById('stepTicket').classList.add('hidden');
+  document.getElementById('formCard').classList.add('hidden');
+  document.getElementById('fileInput').value = '';
+  document.getElementById('amount').value = '';
+  document.getElementById('storeName').value = '';
+  document.getElementById('issueBtn').disabled = true;
+  document.getElementById('issueBtn').textContent = '整理券を発行する';
+}
+
+function showError(msg) { const b = document.getElementById('errorBox'); b.textContent = msg; b.classList.remove('hidden'); }
+function hideError()    { document.getElementById('errorBox').classList.add('hidden'); }
+
+init();
+</script>
+</body>
+</html>
